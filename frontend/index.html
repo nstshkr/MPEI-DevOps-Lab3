@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Расписание площадки - Вариант 24</title>
+    <style>
+        body { font-family: sans-serif; background: #121212; color: #e0e0e0; padding: 20px; max-width: 800px; margin: auto; }
+        .controls { display: flex; gap: 15px; margin-bottom: 20px; padding: 15px; background: #1e1e1e; border-radius: 8px; }
+        select, input, button { padding: 8px 12px; border-radius: 4px; border: 1px solid #333; background: #2d2d2d; color: white; font-size: 16px; }
+        button { cursor: pointer; background: #3b82f6; border: none; font-weight: bold; }
+        button:hover { background: #2563eb; }
+        
+        .schedule { display: flex; flex-direction: column; gap: 10px; }
+        
+        .event-card { background: #1e1e1e; border-left: 4px solid #10b981; padding: 15px; border-radius: 4px; }
+        .event-card h3 { margin: 0 0 10px 0; font-size: 18px; }
+        .event-card .time { color: #9ca3af; font-size: 14px; }
+        
+        .gap-card { background: #1e1e1e; border-left: 4px dashed #6b7280; padding: 15px; border-radius: 4px; color: #6b7280; text-align: center; font-style: italic; }
+        .error { color: #ef4444; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+    <h1>Расписание событий</h1>
+    
+    <div class="controls">
+        <select id="venueSelect">
+            <option value="">Загрузка площадок...</option>
+        </select>
+        <input type="date" id="dateInput">
+        <button id="loadBtn">Показать расписание</button>
+    </div>
+    
+    <div id="error" class="error"></div>
+    <div id="schedule" class="schedule"></div>
+
+    <script>
+        const venueSelect = document.getElementById('venueSelect');
+        const dateInput = document.getElementById('dateInput');
+        const loadBtn = document.getElementById('loadBtn');
+        const scheduleDiv = document.getElementById('schedule');
+        const errorDiv = document.getElementById('error');
+
+        // Устанавливаем сегодняшнюю дату по умолчанию
+        const today = new Date().toISOString().split('T')[0];
+        dateInput.value = today;
+
+        // 1. Загружаем площадки при старте
+        async function loadVenues() {
+            try {
+                const res = await fetch('/api/v1/venues');
+                const json = await res.json();
+                
+                venueSelect.innerHTML = '';
+                if (!json.data || json.data.length === 0) {
+                    venueSelect.innerHTML = '<option value="">Нет площадок</option>';
+                    return;
+                }
+                
+                json.data.forEach(venue => {
+                    const opt = document.createElement('option');
+                    opt.value = venue.id;
+                    opt.textContent = venue.name;
+                    venueSelect.appendChild(opt);
+                });
+            } catch (e) {
+                errorDiv.textContent = "Ошибка загрузки площадок: " + e.message;
+            }
+        }
+
+        // 2. Загружаем события и строим таймлайн
+        loadBtn.addEventListener('click', async () => {
+            const venueId = venueSelect.value;
+            const dateStr = dateInput.value;
+            
+            if (!venueId || !dateStr) {
+                errorDiv.textContent = "Выберите площадку и дату";
+                return;
+            }
+
+            scheduleDiv.innerHTML = 'Загрузка...';
+            errorDiv.textContent = '';
+
+            // Формируем ISO строки для начала и конца дня
+            const from = `${dateStr}T00:00:00.000Z`;
+            const to = `${dateStr}T23:59:59.999Z`;
+
+            try {
+                // ИСПОЛЬЗУЕМ ПРАВИЛЬНЫЕ ПАРАМЕТРЫ ИЗ SWAGGER: starts_from и starts_to
+                const url = `/api/v1/events?venue_id=${venueId}&starts_from=${encodeURIComponent(from)}&starts_to=${encodeURIComponent(to)}&sort=starts_at`;
+                const res = await fetch(url);
+                const json = await res.json();
+                
+                renderSchedule(json.data);
+            } catch (e) {
+                errorDiv.textContent = "Ошибка загрузки событий: " + e.message;
+                scheduleDiv.innerHTML = '';
+            }
+        });
+
+        // 3. Отрисовка с расчетом промежутков
+        function renderSchedule(events) {
+            scheduleDiv.innerHTML = '';
+            
+            if (!events || events.length === 0) {
+                scheduleDiv.innerHTML = '<p>На этот день событий нет.</p>';
+                return;
+            }
+
+            // Сортируем события по времени начала
+            events.sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+
+            events.forEach((event, index) => {
+                // Отрисовка самого события
+                const evDiv = document.createElement('div');
+                evDiv.className = 'event-card';
+                
+                const startTime = new Date(event.starts_at).toLocaleTimeString('ru-RU', {hour: '2-digit', minute:'2-digit'});
+                const endTime = new Date(event.ends_at).toLocaleTimeString('ru-RU', {hour: '2-digit', minute:'2-digit'});
+                
+                evDiv.innerHTML = `
+                    <div class="time">${startTime} — ${endTime}</div>
+                    <h3>${event.title}</h3>
+                `;
+                scheduleDiv.appendChild(evDiv);
+
+                // Расчет промежутка до следующего события (если оно есть)
+                if (index < events.length - 1) {
+                    const nextEvent = events[index + 1];
+                    const currentEnd = new Date(event.ends_at);
+                    const nextStart = new Date(nextEvent.starts_at);
+                    
+                    // Разница в миллисекундах
+                    const gapMs = nextStart - currentEnd;
+                    
+                    if (gapMs > 0) {
+                        const gapMins = Math.floor(gapMs / 60000);
+                        const hours = Math.floor(gapMins / 60);
+                        const mins = gapMins % 60;
+                        
+                        let gapText = "Свободное время";
+                        if (hours > 0) gapText += ` ${hours} ч.`;
+                        if (mins > 0) gapText += ` ${mins} мин.`;
+
+                        const gapDiv = document.createElement('div');
+                        gapDiv.className = 'gap-card';
+                        gapDiv.textContent = gapText;
+                        scheduleDiv.appendChild(gapDiv);
+                    }
+                }
+            });
+        }
+
+        // Инициализация
+        loadVenues();
+    </script>
+</body>
+</html>
