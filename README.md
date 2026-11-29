@@ -16,11 +16,11 @@
 1. Склонируйте репозиторий:
     ```shell
     git clone https://github.com/nstshkr/MPEI-DevOps-Lab3.git
-    cd MPEI-DevOps-Lab3```
+    cd MPEI-DevOps-Lab3
 
 2. Запустиите проект командой:
     ```shell
-    docker compose up -d --build```
+    docker compose up -d --build
 
 3. Дождитесь пока все контейнеры запустятся. При первом запуске база данных инициализируется и заполняется даннными, поэтому загрузка может занять 10-15 секунд.
 
@@ -36,6 +36,6 @@
 ## Остановка проекта
 Для остановки контейнера выполните:
     ```shell
-    docker compose down```
+    docker compose down
 
 Выполнила Чапаева Анастасия Андреевна, группа А-17-24.
